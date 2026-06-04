@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Purplle Store Intelligence Dashboard</title>
+    <style>
+        :root {
+            --primary: #6c2a85;
+            --bg: #f8f9fa;
+            --card-bg: #ffffff;
+            --text: #333333;
+            --danger: #d9534f;
+            --warning: #f0ad4e;
+            --success: #5cb85c;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+        }
+        header {
+            background-color: var(--primary);
+            color: white;
+            padding: 15px 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        select {
+            padding: 8px 16px;
+            border-radius: 4px;
+            border: none;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        .card {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            border-left: 5px solid var(--primary);
+        }
+        .card h3 { margin: 0 0 10px 0; font-size: 14px; color: #666; text-transform: uppercase; }
+        .card .value { font-size: 28px; font-weight: bold; color: var(--primary); }
+        
+        .section-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        .section-box {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .section-box h2 { margin-top: 0; color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 10px;}
+        
+        .data-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid #f1f1f1;
+        }
+        .data-row:last-child { border-bottom: none; }
+        .zone-tag { font-weight: 600; }
+        .badge { background: #e8daef; color: var(--primary); padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; }
+        
+        /* Anomalies Card Style Adjustments */
+        .anomaly-box {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 6px;
+            font-weight: 500;
+        }
+        .anomaly-box.clean {
+            background-color: #eafaf1;
+            border-left: 5px solid var(--success);
+            color: #27ae60;
+        }
+        .anomaly-box.alerting {
+            background-color: #fdf2e9;
+            border-left: 5px solid var(--warning);
+            color: #d35400;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Purplle Store Intelligence</h1>
+        <select id="storeSelector" onchange="loadStoreData()">
+            <option value="ST1076">Store ST1076</option>
+            <option value="ST2024">Store ST2024</option>
+        </select>
+    </header>
+
+    <div class="grid">
+        <div class="card">
+            <h3>Unique Visitors</h3>
+            <div class="value" id="uniqueVisitors">-</div>
+        </div>
+        <div class="card">
+            <h3>Conversion Rate</h3>
+            <div class="value" id="conversionRate">-</div>
+        </div>
+        <div class="card">
+            <h3>Queue Depth</h3>
+            <div class="value" id="queueDepth">-</div>
+        </div>
+        <div class="card">
+            <h3>Abandonment Rate</h3>
+            <div class="value" id="abandonmentRate">-</div>
+        </div>
+    </div>
+
+    <div class="section-grid">
+        <div class="section-box">
+            <h2>Zonal Dwell Times</h2>
+            <div id="dwellContainer">Loading zone profiles...</div>
+        </div>
+
+        <div class="section-box">
+            <h2>Conversion Funnel Metrics</h2>
+            <div id="funnelContainer">Loading conversion stages...</div>
+        </div>
+    </div>
+
+    <div class="section-box" style="margin-top: 20px;">
+        <h2>🚨 Active Anomalies Detection</h2>
+        <div id="anomaliesContainer">Analyzing infrastructure logs...</div>
+    </div>
+
+    <script>
+        const BACKEND_URL = "http://127.0.0.1:8080";
+
+        async function loadStoreData() {
+            const storeId = document.getElementById("storeSelector").value;
+            
+            try {
+                // 1. Fetch Dynamic Data from /metrics
+                const metricsRes = await fetch(`${BACKEND_URL}/stores/${storeId}/metrics`);
+                const metrics = await metricsRes.json();
+                
+                document.getElementById("uniqueVisitors").innerText = metrics.unique_visitors;
+                document.getElementById("conversionRate").innerText = metrics.conversion_rate + "%";
+                document.getElementById("queueDepth").innerText = metrics.current_queue_depth;
+                document.getElementById("abandonmentRate").innerText = metrics.abandonment_rate + "%";
+
+                let dwellHtml = "";
+                for (const [zone, dwell] of Object.entries(metrics.avg_dwell_per_zone)) {
+                    dwellHtml += `
+                        <div class="data-row">
+                            <span class="zone-tag">${zone}</span>
+                            <span><strong>${dwell}s</strong> average dwell</span>
+                        </div>`;
+                }
+                document.getElementById("dwellContainer").innerHTML = dwellHtml;
+
+                // 2. Fetch Data from /funnel
+                const funnelRes = await fetch(`${BACKEND_URL}/stores/${storeId}/funnel`);
+                const funnel = await funnelRes.json();
+
+                let funnelHtml = `
+                    <div class="data-row"><span class="zone-tag">1. Store Entry</span> <span class="badge">${funnel.entry} customers</span></div>
+                    <div class="data-row"><span class="zone-tag">2. Zone Browsing</span> <span class="badge">${funnel.zone_visit} customers</span></div>
+                    <div class="data-row"><span class="zone-tag">3. Billing Queue</span> <span class="badge">${funnel.billing_queue} customers</span></div>
+                    <div class="data-row"><span class="zone-tag">4. Final Purchases</span> <span class="badge">${funnel.purchase} customers</span></div>
+                    <h4 style="margin-top:20px; margin-bottom:5px; color:#555; border-top: 1px dashed #ddd; padding-top: 10px;">Drop-off Rates:</h4>
+                    <div class="data-row"><span>Entry ➔ Zone Drop:</span> <strong>${funnel.dropoff_percentages.entry_to_zone}%</strong></div>
+                    <div class="data-row"><span>Zone ➔ Queue Drop:</span> <strong>${funnel.dropoff_percentages.zone_to_queue}%</strong></div>
+                    <div class="data-row"><span>Queue ➔ Purchase Drop:</span> <strong>${funnel.dropoff_percentages.queue_to_purchase}%</strong></div>
+                `;
+                document.getElementById("funnelContainer").innerHTML = funnelHtml;
+
+                // 3. Fetch Data from /anomalies
+                const anomaliesRes = await fetch(`${BACKEND_URL}/stores/${storeId}/anomalies`);
+                const anomaliesData = await anomaliesRes.json();
+
+                let anomalyHtml = "";
+                if (!anomaliesData.has_anomalies) {
+                    anomalyHtml = `
+                        <div class="anomaly-box clean">
+                            ✅ <strong>Status Normal:</strong> No anomalous operational states detected across camera sensors.
+                        </div>`;
+                } else {
+                    anomaliesData.alerts.forEach(alert => {
+                        anomalyHtml += `
+                            <div class="anomaly-box alerting">
+                                ⚠️ <strong>WARN: ${alert.title}</strong><br>
+                                <span style="font-size: 14px; color: #555;">Suggested Action: ${alert.suggestion}</span>
+                            </div>`;
+                    });
+                }
+                document.getElementById("anomaliesContainer").innerHTML = anomalyHtml;
+
+            } catch (error) {
+                console.error("Error connecting to backend API:", error);
+                document.getElementById("dwellContainer").innerHTML = `<span style="color:red;">Error loading zone metrics.</span>`;
+                document.getElementById("funnelContainer").innerHTML = `<span style="color:red;">Error loading funnel pipeline.</span>`;
+                document.getElementById("anomaliesContainer").innerHTML = `<span style="color:red;">Error syncing anomaly matrices.</span>`;
+            }
+        }
+
+        window.onload = loadStoreData;
+    </script>
+</body>
+</html>
